@@ -251,10 +251,23 @@ def extract_line_items_from_text(pdf_path):
                 continue
             
             parts = line.strip().split()
-            
+
+            # Newer Myntra POs (Oct 2026+) add "Bis Certificate" and "Style Priority"
+            # columns between Qty and MRP, e.g. "... 33276578 24 CRITICAL 325.00 ...".
+            # The numeric tail below is read by counting back from the end of the line,
+            # so drop any non-numeric token that comes after the Style ID (the last
+            # 8+ digit number on the line). Older POs have only numbers there - unchanged.
+            last_long = max((i for i, p in enumerate(parts) if p.isdigit() and len(p) >= 8), default=-1)
+            if last_long >= 0:
+                tail = [p for p in parts[last_long + 1:] if re.fullmatch(r"\d+(?:\.\d+)?", p)]
+                dropped = len(parts) - (last_long + 1) - len(tail)
+                if dropped:
+                    debug_info.append(f"Dropped {dropped} non-numeric token(s) after Style ID (priority/BIS columns)")
+                parts = parts[:last_long + 1] + tail
+
             if len(parts) < 10:
                 continue
-            
+
             try:
                 # Find SKU starting with BNPL
                 sku_idx = -1
